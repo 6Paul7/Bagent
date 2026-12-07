@@ -1,0 +1,33 @@
+# Build output
+target/
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.settings/
+.project
+.classpath
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+!docs/logs/
+!docs/logs/**
+!docs/logs/**/*.log
+
+# Env / Secrets
+.env
+
+# Cursor
+# .cursor/
+agent-tools/
+
+#Mybatis
+.mybatis/

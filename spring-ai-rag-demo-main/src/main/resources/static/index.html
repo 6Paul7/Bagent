@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ERP 智能助手</title>
+  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="vendor/highlight-github.min.css?v=1">
+
+  <!-- ============ 登录模块（内联样式，可移入 style.css） ============ -->
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --border: #e2e8f0;
+      --surface: #ffffff;
+      --bg: #f1f5f9;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --danger: #dc2626;
+    }
+
+    /* ---------- 登录遮罩层 ---------- */
+    .login-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 55%, #0ea5e9 100%);
+      padding: 16px;
+    }
+    .login-overlay.hidden { display: none; }
+
+    .login-card {
+      width: 100%;
+      max-width: 380px;
+      background: var(--surface);
+      border-radius: 16px;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, .35);
+      padding: 36px 32px 28px;
+      animation: loginFadeIn .35s ease;
+    }
+    @keyframes loginFadeIn {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .login-card .login-icon {
+      font-size: 40px;
+      text-align: center;
+      margin-bottom: 8px;
+    }
+    .login-card h2 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      text-align: center;
+      color: var(--text);
+    }
+    .login-sub {
+      margin: 0 0 24px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .login-field { margin-bottom: 16px; }
+    .login-field label {
+      display: block;
+      font-size: 13px;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+    .login-field input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      background: var(--bg);
+      color: var(--text);
+      outline: none;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .login-field input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, .15);
+      background: #fff;
+    }
+
+    .login-error {
+      margin: 4px 0 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #fef2f2;
+      color: var(--danger);
+      font-size: 13px;
+    }
+
+    .login-submit {
+      width: 100%;
+      padding: 11px 12px;
+      border: none;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 15px;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    .login-submit:hover { background: var(--primary-hover); }
+    .login-submit:disabled { opacity: .6; cursor: not-allowed; }
+
+    .login-tip {
+      margin: 16px 0 0;
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* 登录失败抖动 */
+    .login-card.shake { animation: loginShake .3s ease; }
+    @keyframes loginShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-8px); }
+      75% { transform: translateX(8px); }
+    }
+
+    /* ---------- 顶部登录状态区 ---------- */
+    .header-auth {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-left: 12px;
+    }
+    .header-auth .auth-user {
+      font-size: 13px;
+      color: var(--text);
+    }
+    .header-auth .auth-user b { color: var(--primary); }
+
+    /* 未登录时锁定主界面（遮罩已盖住，双保险） */
+    body.locked .main,
+    body.locked .tab-panel { pointer-events: none; }
+  </style>
+</head>
+<body class="locked">
+
+  <!-- ============================== 登录遮罩层 ============================== -->
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-card" id="loginCard">
+      <div class="login-icon">🤖</div>
+      <h2>ERP 智能助手</h2>
+      <p class="login-sub">请登录后使用系统</p>
+      <form id="loginForm" onsubmit="return doLogin(event)" novalidate>
+        <div class="login-field">
+          <label for="loginUsername">账号</label>
+          <input type="text" id="loginUsername" autocomplete="username" placeholder="请输入账号" autofocus>
+        </div>
+        <div class="login-field">
+          <label for="loginPassword">密码</label>
+          <input type="password" id="loginPassword" autocomplete="current-password" placeholder="请输入密码">
+        </div>
+        <div class="login-error" id="loginError" hidden></div>
+        <button type="submit" class="login-submit" id="loginBtn">登 录</button>
+        <p class="login-tip">演示账号：admin / 123456 ｜ demo / 123456</p>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================== 顶部栏 ============================== -->
+  <div class="header">
+    <h1>&#x1f916; ERP 智能助手</h1>
+    <nav class="header-nav">
+      <button class="nav-btn active" data-tab="chat" onclick="switchTab('chat')">&#128172; AI 对话</button>
+      <button class="nav-btn" data-tab="history" onclick="switchTab('history')">&#128214; 历史记录</button>
+      <button class="nav-btn" data-tab="billing" onclick="switchTab('billing')">&#128176; 计费管理</button>
+      <button class="nav-btn" data-tab="tools" onclick="switchTab('tools')">&#128295; 工具管理</button>
+    </nav>
+    <div class="header-config">
+      <label>租户</label>
+      <select id="entCodeSelect" onchange="onEntCodeChange()">
+        <option value="ENT001">ENT001 - 示范制造有限公司</option>
+        <option value="ENT002">ENT002 - 精密科技股份有限公司</option>
+        <option value="ENT003">ENT003 - 试用企业（免费版）</option>
+        <option value="__custom__">自定义...</option>
+      </select>
+      <input type="text" id="entCodeCustom" placeholder="输入租户编码" style="display:none;"
+             onchange="onCustomEntCodeChange()">
+      <label>用户</label>
+      <input type="text" id="userId" value="U002" placeholder="X-User-Id">
+
+      <!-- 登录状态：登录后显示用户名 + 退出按钮 -->
+      <div class="header-auth" id="headerAuth" style="display:none;">
+        <span class="auth-user">👤 <b id="authUserName"></b></span>
+        <button class="btn btn-outline btn-sm" onclick="logout()">退出登录</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== TAB: AI 对话 ============================== -->
+  <div class="tab-panel active" id="tabChat">
+    <div class="main">
+      <!-- 左侧边栏 -->
+      <div class="sidebar">
+        <div class="sidebar-section knowledge-base-panel">
+          <h3>&#128218; 知识库</h3>
+          <select id="knowledgeBaseSelect" onchange="selectKnowledgeBase()">
+            <option value="">加载中...</option>
+          </select>
+          <div class="knowledge-actions">
+            <button class="btn btn-outline btn-sm" onclick="createKnowledgeBase()">新建</button>
+            <button class="btn btn-outline btn-sm" onclick="setDefaultKnowledgeBase()">设默认</button>
+            <button class="btn btn-outline btn-sm" onclick="toggleKnowledgeBaseStatus()">启停</button>
+            <button class="btn btn-outline btn-sm" onclick="deleteKnowledgeBase()">删除</button>
+          </div>
+          <div class="knowledge-documents" id="knowledgeDocuments">
+            <p class="placeholder-text">请选择知识库</p>
+          </div>
+        </div>
+        <div class="sidebar-section">
+          <h3>&#128218; 文档管理</h3>
+          <button class="btn btn-outline btn-block" onclick="loadPresetDocs()" id="btnLoad">加载预置文档到向量库</button>
+        </div>
+        <div class="sidebar-section">
+          <div class="upload-area" id="dropZone" onclick="document.getElementById('fileInput').click()">
+            <div class="icon">&#128194;</div>
+            <p>点击或拖拽文件上传<br><span style="font-size:11px;color:var(--text-muted)">支持 PDF / Word / Excel / TXT</span></p>
+          </div>
+          <input type="file" id="fileInput" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.html,.rtf">
+          <div class="upload-row">
+            <button class="btn btn-primary btn-sm" id="btnUpload" disabled onclick="uploadFile()" style="margin-left:auto">上传</button>
+          </div>
+        </div>
+        <div class="sidebar-section" style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
+          <h3>&#128269; 文档搜索</h3>
+          <div class="search-input-row">
+            <input type="text" id="searchQuery" placeholder="搜索产品手册..." onkeydown="if(event.key==='Enter')searchDocs()">
+            <button class="btn btn-primary btn-sm" onclick="searchDocs()">搜索</button>
+          </div>
+          <div class="search-results" id="searchResults">
+            <p class="placeholder-text">输入关键词搜索向量库中的文档片段</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧聊天面板 -->
+      <div class="chat-panel">
+        <div class="chat-messages" id="chatMessages">
+          <div class="welcome" id="welcome">
+            <div class="icon">&#x1f916;</div>
+            <h2>ERP 智能助手</h2>
+            <p>我可以帮你查询 ERP 业务数据，也可以回答产品知识问题。试试问我：</p>
+            <div class="hints" id="hintContainer">
+              <div class="hint" style="opacity:.5;cursor:default">正在生成推荐问题…</div>
+            </div>
+          </div>
+        </div>
+        <div class="chat-input-area">
+          <div class="chat-options">
+            <label>模式</label>
+            <div class="toggle-group" id="modeGroup">
+              <button class="active" data-mode="auto" onclick="setMode(this)">智能</button>
+              <button data-mode="data" onclick="setMode(this)">数据查询</button>
+              <button data-mode="knowledge" onclick="setMode(this)">知识问答</button>
+            </div>
+            <label style="margin-left:8px;">模型</label>
+            <select id="modelSelect" style="padding:4px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--surface);color:var(--text);">
+              <option value="">加载中...</option>
+            </select>
+            <button class="btn btn-outline btn-sm chat-new-btn" onclick="newConversation()">新建对话</button>
+            <span class="conversation-tag" id="conversationTag" style="display:none"></span>
+          </div>
+          <div class="chat-input-row">
+            <textarea id="questionInput" placeholder="输入你的问题..." onkeydown="handleInputKey(event)"></textarea>
+            <button class="stop-btn" id="stopBtn" onclick="stopStreaming()" hidden>停止</button>
+            <button class="send-btn" id="sendBtn" onclick="sendQuestion()">&#10148;</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== TAB: 历史记录 ============================== -->
+  <div class="tab-panel" id="tabHistory">
+    <div class="history-layout">
+      <div class="history-list-panel">
+        <div class="panel-toolbar">
+          <h3>&#128214; 对话记录</h3>
+          <button class="btn btn-primary btn-sm" onclick="loadConversations()">&#x21bb; 刷新</button>
+        </div>
+        <div class="history-list" id="historyList">
+          <p class="placeholder-text">点击刷新加载对话记录</p>
+        </div>
+      </div>
+      <div class="history-detail-panel">
+        <div class="panel-toolbar" id="historyDetailToolbar">
+          <h3 id="historyDetailTitle">选择一个对话查看详情</h3>
+        </div>
+        <div class="history-messages" id="historyMessages">
+          <p class="placeholder-text">&#8592; 从左侧选择一个对话</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== TAB: 计费管理 ============================== -->
+  <div class="tab-panel" id="tabBilling">
+    <div class="billing-layout">
+      <!-- 账户概览卡片 -->
+      <div class="billing-account-card" id="billingAccountCard">
+        <p class="placeholder-text">加载中...</p>
+      </div>
+      <!-- 子 Tab -->
+      <div class="billing-tabs">
+        <button class="billing-tab active" onclick="switchBillingTab(this,'billingPlans')">套餐</button>
+        <button class="billing-tab" onclick="switchBillingTab(this,'billingTransactions')">交易流水</button>
+        <button class="billing-tab" onclick="switchBillingTab(this,'billingUsageDaily')">每日用量</button>
+        <button class="billing-tab" onclick="switchBillingTab(this,'billingUsageMonthly')">月度用量</button>
+        <button class="billing-tab" onclick="switchBillingTab(this,'billingRecharge')">充值</button>
+      </div>
+      <div class="billing-content" id="billingPlans"><p class="placeholder-text">点击上方标签加载</p></div>
+      <div class="billing-content" id="billingTransactions" style="display:none"></div>
+      <div class="billing-content" id="billingUsageDaily" style="display:none"></div>
+      <div class="billing-content" id="billingUsageMonthly" style="display:none"></div>
+      <div class="billing-content" id="billingRecharge" style="display:none">
+        <div class="recharge-form">
+          <h4>账户充值</h4>
+          <div class="form-row"><label>充值金额（元）</label><input type="number" id="rechargeAmount" min="1" step="0.01" placeholder="100.00"></div>
+          <div class="form-row"><label>操作人</label><input type="text" id="rechargeOperator" placeholder="您的姓名"></div>
+          <button class="btn btn-primary" onclick="doRecharge()">确认充值</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== TAB: 工具管理 ============================== -->
+  <div class="tab-panel" id="tabTools">
+    <div class="billing-layout">
+      <div class="panel-toolbar">
+        <h3>&#128295; LLM Tool 管理</h3>
+        <div>
+          <button class="btn btn-outline btn-sm" onclick="refreshDynamicTools()">&#x21bb; 刷新加载</button>
+          <button class="btn btn-primary btn-sm" onclick="loadToolManagement()">刷新页面</button>
+        </div>
+      </div>
+      <div class="tool-grid">
+        <div class="billing-content tool-form-panel">
+          <h4>Tool 定义</h4>
+          <input type="hidden" id="toolId">
+          <div class="tool-form-grid">
+            <div class="form-row"><label>Tool 名称</label><input type="text" id="toolName" placeholder="query_sales_order"></div>
+            <div class="form-row"><label>状态</label><select id="toolStatus"><option value="active">启用</option><option value="inactive">停用</option></select></div>
+            <div class="form-row"><label>主表别名</label><input type="text" id="toolTableAlias" placeholder="o"></div>
+            <div class="form-row"><label>返回行数</label><input type="number" id="toolResultLimit" min="1" max="500" value="50"></div>
+          </div>
+          <div class="form-row"><label>Tool 描述</label><textarea id="toolDesc" rows="2"></textarea></div>
+          <div class="form-row">
+            <label>入参 Schema（JSON Schema）</label>
+            <div class="field-help">说明：字段名需与 SQL 模板中的参数名一致，description 会帮助模型理解参数含义。示例：按客户名称查询销售订单；示例数据：{"customerName":"华东客户"}。</div>
+            <textarea id="toolInputSchema" rows="9" placeholder="清空表单后会自动填入示例 JSON Schema"></textarea>
+          </div>
+          <div class="form-row"><label>SQL 模板</label><textarea id="toolSqlTemplate" rows="7"></textarea></div>
+          <div class="form-row"><label>备注</label><input type="text" id="toolRemark"></div>
+          <div class="tool-form-actions">
+            <button class="btn btn-primary" onclick="saveToolDefinition()">保存</button>
+            <button class="btn btn-outline" onclick="resetToolForm()">清空</button>
+          </div>
+        </div>
+        <div class="billing-content tool-list-panel">
+          <div class="panel-toolbar compact">
+            <h4>Tool 列表</h4>
+            <button class="btn btn-outline btn-sm" onclick="loadToolDefinitions()">刷新</button>
+          </div>
+          <div id="toolList"><p class="placeholder-text">加载中...</p></div>
+        </div>
+      </div>
+      <div class="billing-content">
+        <div class="panel-toolbar compact">
+          <h4>Tool 命中流水</h4>
+          <button class="btn btn-outline btn-sm" onclick="loadToolCallLogs()">刷新</button>
+        </div>
+        <div id="toolCallLogs"><p class="placeholder-text">加载中...</p></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== 登录模块脚本（可移入 app.js） ============================== -->
+  <script>
+  /* ============================================================
+   * 登录模块
+   * 当前为前端演示校验；接入真实后端时，把 authenticate()
+   * 替换为对你的登录接口的 fetch 请求即可（见函数内注释）。
+   * ============================================================ */
+  (function () {
+    const AUTH_STORAGE_KEY = 'erp_auth_session';
+
+    // 演示账号表（真实环境应由后端校验，前端不保存密码）
+    const DEMO_ACCOUNTS = [
+      { username: 'admin', password: '123456', name: '管理员',   userId: 'U001' },
+      { username: 'demo',  password: '123456', name: '演示用户', userId: 'U002' },
+    ];
+
+    const $ = (id) => document.getElementById(id);
+    const overlay   = $('loginOverlay');
+    const loginCard = $('loginCard');
+    const form      = $('loginForm');
+    const errBox    = $('loginError');
+    const loginBtn  = $('loginBtn');
+
+    /**
+     * 校验账号。
+     * 【接后端示例】
+     *   const resp = await fetch('/api/auth/login', {
+     *     method: 'POST',
+     *     headers: { 'Content-Type': 'application/json' },
+     *     body: JSON.stringify({ username, password })
+     *   });
+     *   if (!resp.ok) throw new Error('账号或密码错误');
+     *   return await resp.json(); // { name, userId, token }
+     */
+    function authenticate(username, password) {
+      return new Promise((resolve, reject) => {
+        // 模拟网络延迟
+        setTimeout(() => {
+          const account = DEMO_ACCOUNTS.find(
+            (a) => a.username === username && a.password === password
+          );
+          if (account) {
+            resolve({
+              username: account.username,
+              name: account.name,
+              userId: account.userId,
+              token: 'demo-token-' + Date.now(),
+            });
+          } else {
+            reject(new Error('账号或密码错误，请重试'));
+          }
+        }, 300);
+      });
+    }
+
+    // 读取本地登录态
+    function readSession() {
+      try {
+        return JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY));
+      } catch (e) {
+        return null;
+      }
+    }
+
+    // 写入登录态（注意：演示环境仅存标识，不存明文密码；生产环境 token 应由后端签发）
+    function saveSession(session) {
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
+    }
+
+    function clearSession() {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+    }
+
+    // 登录成功后的界面更新
+    function applySession(session) {
+      overlay.classList.add('hidden');
+      document.body.classList.remove('locked');
+
+      $('headerAuth').style.display = 'flex';
+      $('authUserName').textContent = session.name || session.username;
+      // 同步到顶部的 X-User-Id 输入框，供后续接口携带
+      if (session.userId) $('userId').value = session.userId;
+    }
+
+    // 退出登录
+    window.logout = function () {
+      clearSession();
+      $('headerAuth').style.display = 'none';
+      document.body.classList.add('locked');
+      form.reset();
+      hideError();
+      overlay.classList.remove('hidden');
+      $('loginUsername').focus();
+    };
+
+    function showError(msg) {
+      errBox.textContent = msg;
+      errBox.hidden = false;
+      loginCard.classList.remove('shake');
+      // 触发重排以重启动画
+      void loginCard.offsetWidth;
+      loginCard.classList.add('shake');
+    }
+
+    function hideError() {
+      errBox.hidden = true;
+      errBox.textContent = '';
+    }
+
+    // 提交登录
+    window.doLogin = async function (event) {
+      event.preventDefault();
+      const username = $('loginUsername').value.trim();
+      const password = $('loginPassword').value;
+
+      hideError();
+      if (!username || !password) {
+        showError('请输入账号和密码');
+        return false;
+      }
+
+      loginBtn.disabled = true;
+      loginBtn.textContent = '登录中…';
+      try {
+        const session = await authenticate(username, password);
+        saveSession(session);
+        applySession(session);
+      } catch (err) {
+        showError(err.message || '登录失败');
+      } finally {
+        loginBtn.disabled = false;
+        loginBtn.textContent = '登 录';
+      }
+      return false;
+    };
+
+    // 页面初始化：恢复登录态
+    function init() {
+      const session = readSession();
+      if (session && session.token) {
+        applySession(session);
+      } else {
+        overlay.classList.remove('hidden');
+        document.body.classList.add('locked');
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
+  })();
+  </script>
+
+  <script src="vendor/echarts.min.js?v=1"></script>
+  <script src="vendor/echarts-custom-word-cloud.auto.js?v=1"></script>
+  <script src="vendor/echarts-custom-liquid-fill.auto.js?v=1"></script>
+  <script src="vendor/marked.min.js?v=1"></script>
+  <script src="vendor/highlight.min.js?v=1"></script>
+  <script src="chart-adapter.js?v=9"></script>
+  <script src="app.js?v=35"></script>
+</body>
+</html>
